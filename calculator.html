@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calculator</title>
+<meta name="claude:search" content="A calculator for add, subtract, multiply, divide, percent and decimals, with memory keys, a log of recent calculations and a Sci panel (square root, square, reciprocal, pi, sign change). Tap the keys or use a keyboard. Dark slate look with a lime equals key.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef0f3;--panel:#fff;--screen:#1f2933;--screen-text:#f5f7fa;--key:#e4e7eb;--key-text:#1f2933;--op:#cbd2d9;--eq:#4c9a2a;--eq-text:#fff;--clr:#d64545;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161b;--panel:#1b2128;--screen:#0b0e11;--screen-text:#f5f7fa;--key:#2b333c;--key-text:#f5f7fa;--op:#3b4652;--eq:#5fb336;--eq-text:#0b0e11;--clr:#e86a6a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161b;--panel:#1b2128;--screen:#0b0e11;--screen-text:#f5f7fa;--key:#2b333c;--key-text:#f5f7fa;--op:#3b4652;--eq:#5fb336;--eq-text:#0b0e11;--clr:#e86a6a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;padding:16px}
+.calc{width:100%;max-width:340px;background:var(--panel);border-radius:20px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.15)}
+.screen{background:var(--screen);color:var(--screen-text);border-radius:12px;padding:12px 16px;margin-bottom:14px;text-align:right;min-height:92px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.hist{font-size:15px;opacity:.6;min-height:20px;word-break:break-all}
+.cur{font-size:38px;font-weight:600;word-break:break-all;line-height:1.2}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{font:inherit;font-size:22px;border:0;border-radius:12px;padding:16px 0;background:var(--key);color:var(--key-text);cursor:pointer;transition:transform .08s}
+button:active{transform:scale(.94)}
+button:focus-visible{outline:3px solid var(--eq);outline-offset:2px}
+button.op{background:var(--op)}
+button.clr{color:var(--clr);font-weight:600}
+button.eq{background:var(--eq);color:var(--eq-text);font-weight:700}
+button.zero{grid-column:span 2}
+[hidden]{display:none!important}
+.tools,.sci{display:grid;gap:6px;margin-bottom:10px}
+.tools{grid-template-columns:repeat(6,1fr)}
+.sci{grid-template-columns:repeat(5,1fr)}
+.tools button,.sci button{font-size:14px;padding:10px 0}
+.tools button.on{background:var(--eq);color:var(--eq-text)}
+.tools button[aria-pressed="true"]{background:var(--op)}
+.log{background:var(--key);border-radius:12px;padding:6px;margin-bottom:10px;max-height:130px;overflow-y:auto}
+.log button.entry{display:block;width:100%;text-align:right;font-size:14px;padding:6px 8px;background:transparent;border-radius:8px}
+.log .empty{color:var(--key-text);opacity:.7;font-size:14px;padding:6px 8px;text-align:center}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main class="calc" aria-label="Calculator">
+  <div class="screen" aria-live="polite"><div class="hist" id="hist"></div><div class="cur" id="cur">0</div></div>
+  <div class="tools">
+    <button data-t="mc">MC</button><button data-t="mr" id="mr">MR</button><button data-t="mp">M+</button><button data-t="mm">M−</button><button data-t="sci" aria-pressed="false">Sci</button><button data-t="hist" aria-pressed="false">Log</button>
+  </div>
+  <div class="sci" id="sci" hidden>
+    <button data-t="sqrt">√</button><button data-t="sq">x²</button><button data-t="inv">1/x</button><button data-t="pi">π</button><button data-t="neg">±</button>
+  </div>
+  <div class="log" id="log" hidden></div>
+  <div class="keys">
+    <button class="clr" data-a="clear">AC</button>
+    <button class="op" data-a="back">⌫</button>
+    <button class="op" data-a="percent">%</button>
+    <button class="op" data-o="÷">÷</button>
+    <button data-n="7">7</button><button data-n="8">8</button><button data-n="9">9</button>
+    <button class="op" data-o="×">×</button>
+    <button data-n="4">4</button><button data-n="5">5</button><button data-n="6">6</button>
+    <button class="op" data-o="−">−</button>
+    <button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button>
+    <button class="op" data-o="+">+</button>
+    <button class="zero" data-n="0">0</button><button data-n=".">.</button>
+    <button class="eq" data-a="eq">=</button>
+  </div>
+</main>
+<script>
+(function(){
+  var cur="0",prev=null,op=null,fresh=false;
+  var curEl=document.getElementById("cur"),histEl=document.getElementById("hist");
+  function fmt(s){return s}
+  function calc(a,b,o){
+    a=parseFloat(a);b=parseFloat(b);var r;
+    if(o==="+")r=a+b;else if(o==="−")r=a-b;else if(o==="×")r=a*b;else r=b===0?NaN:a/b;
+    if(!isFinite(r))return "Can’t divide by 0";
+    return String(parseFloat(r.toPrecision(12)));
+  }
+  function show(){curEl.textContent=fmt(cur);histEl.textContent=prev!==null&&op?prev+" "+op+(fresh?"":" "+cur):""}
+  function isErr(){return isNaN(parseFloat(cur))}
+  function num(n){
+    if(isErr()||fresh){cur="0";fresh=false}
+    if(n==="."){if(cur.indexOf(".")<0)cur+="."}
+    else if(cur==="0")cur=n;
+    else if(cur.length<14)cur+=n;
+    show();
+  }
+  function setOp(o){
+    if(isErr())return;
+    if(op&&!fresh){cur=calc(prev,cur,op);if(isErr()){op=null;prev=null;show();return}}
+    prev=cur;op=o;fresh=true;show();
+  }
+  function eq(){
+    if(isErr()||!op)return;
+    var h=prev+" "+op+" "+cur+" =";
+    cur=calc(prev,cur,op);if(!isErr())addHist(h,cur);prev=null;op=null;fresh=true;
+    show();histEl.textContent=h;
+  }
+  function act(a){
+    if(a==="clear"){cur="0";prev=null;op=null;fresh=false}
+    else if(a==="back"){if(isErr()||fresh){cur="0";fresh=false}else{cur=cur.length>1?cur.slice(0,-1):"0";if(cur==="-")cur="0"}}
+    else if(a==="percent"){if(!isErr()){cur=String(parseFloat((parseFloat(cur)/100).toPrecision(12)));fresh=true}}
+    else if(a==="eq"){eq();return}
+    show();
+  }
+  document.querySelector(".keys").addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    if(b.dataset.n!==undefined)num(b.dataset.n);
+    else if(b.dataset.o)setOp(b.dataset.o);
+    else if(b.dataset.a)act(b.dataset.a);
+  });
+  document.addEventListener("keydown",function(e){
+    var k=e.key;
+    if(/^[0-9.]$/.test(k))num(k);
+    else if(k==="+")setOp("+");
+    else if(k==="-")setOp("−");
+    else if(k==="*"||k==="x")setOp("×");
+    else if(k==="/"){e.preventDefault();setOp("÷")}
+    else if(k==="Enter"||k==="="){e.preventDefault();eq()}
+    else if(k==="Backspace")act("back");
+    else if(k==="Escape"||k==="c"||k==="C")act("clear");
+    else if(k==="%")act("percent");
+  });
+  var mem=0,log=[];
+  var sciEl=document.getElementById("sci"),logEl=document.getElementById("log"),mr=document.getElementById("mr");
+  function renderLog(){
+    if(!log.length){logEl.innerHTML='<div class="empty">Your calculations will show here.</div>';return}
+    logEl.innerHTML="";
+    log.forEach(function(x){var b=document.createElement("button");b.className="entry";b.textContent=x.t+" "+x.r;b.dataset.r=x.r;logEl.appendChild(b)});
+  }
+  function addHist(t,r){log.unshift({t:t,r:r});if(log.length>8)log.pop();renderLog()}
+  function un(f){if(isErr())return;var r=f(parseFloat(cur));cur=isFinite(r)?String(parseFloat(r.toPrecision(12))):"Invalid input";fresh=true;show()}
+  logEl.addEventListener("click",function(e){
+    var b=e.target.closest("button.entry");if(!b)return;
+    cur=b.dataset.r;prev=null;op=null;fresh=true;show();
+  });
+  document.querySelector(".calc").addEventListener("click",function(e){
+    var b=e.target.closest("button[data-t]");if(!b)return;
+    var t=b.dataset.t;
+    if(t==="sci"||t==="hist"){var el=t==="sci"?sciEl:logEl;el.hidden=!el.hidden;b.setAttribute("aria-pressed",String(!el.hidden));return}
+    if(t==="mc")mem=0;
+    else if(t==="mr"){cur=String(mem);fresh=true;show()}
+    else if(t==="mp"){if(!isErr()){mem=parseFloat((mem+parseFloat(cur)).toPrecision(12));fresh=true}}
+    else if(t==="mm"){if(!isErr()){mem=parseFloat((mem-parseFloat(cur)).toPrecision(12));fresh=true}}
+    else if(t==="sqrt")un(function(v){return v<0?NaN:Math.sqrt(v)});
+    else if(t==="sq")un(function(v){return v*v});
+    else if(t==="inv")un(function(v){return v===0?NaN:1/v});
+    else if(t==="pi"){cur=String(parseFloat(Math.PI.toPrecision(12)));fresh=true;show()}
+    else if(t==="neg"){if(!isErr()&&cur!=="0"){cur=cur.charAt(0)==="-"?cur.slice(1):"-"+cur;show()}}
+    mr.classList.toggle("on",mem!==0);
+  });
+  renderLog();
+  show();
+})();
+</script>
+</body>
+</html>
