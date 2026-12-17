@@ -37,6 +37,9 @@ button.zero{grid-column:span 2}
 .log .empty{color:var(--key-text);opacity:.7;font-size:14px;padding:6px 8px;text-align:center}
 @media (prefers-reduced-motion:reduce){button{transition:none}}
 </style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f2933">
+<link rel="icon" href="icon-192.png">
 </head>
 <body>
 <main class="calc" aria-label="Calculator">
@@ -150,6 +153,7 @@ button.zero{grid-column:span 2}
   renderLog();
   show();
 })();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 </script>
 </body>
 </html>
